@@ -27,11 +27,13 @@ let eyePos; //eye position [eyeNum][3] 0:座標x,1:座標y,2:住所x,3:住所y
 let eyelidY; //瞼の開き具合＝円の縦幅
 //枠組みのサイズを設定する関数
 function frameSet() {
-    xnum = floor(width / ((esx * esSur) / 2));
-    ynum = floor(height / ((esy * esSur) / 2));
+    // 極小ウィンドウ時の0除算を防ぐため、列数・行数は最低1以上にする
+    xnum = max(1, floor(width / ((esx * esSur) / 2)));
+    ynum = max(1, floor(height / ((esy * esSur) / 2)));
     fsx = width / (xnum + 1); //(フレームサイズ)＝(縦,横幅)/(行,列数)
     fsy = height / (ynum + 1);
-    frameStatus = Array.from(new Array(xnum), () => new Array(ynum));
+    // Javaのnew float[][]と同様に、未初期化(undefined)を防ぐため0で埋める
+    frameStatus = Array.from(new Array(xnum), () => new Array(ynum).fill(0));
     frameNum = xnum * ynum; //println("xnum:",xnum,",ynum:",ynum);
 }
 function posSet(num, mode) {
@@ -54,13 +56,12 @@ function posSet(num, mode) {
                     y + dy <= ynum - 1
                 ) {
                     frameStatus[x + dx][y + dy] -= 1;
-                    console.log("delete", "[", x + dx, ",", y + dy, "]");
                 }
             }
         }
     } //0の枠数を数える
     let zeroNum = 0; //中身が0＝空いている枠の数
-    let zeroList = Array.from(new Array(frameNum), () => new Array(2)); //[枠の即席ナンバリング][住所] 0:x,1:y
+    let zeroList = Array.from(new Array(frameNum), () => new Array(2).fill(0)); //[枠の即席ナンバリング][住所] 0:x,1:y
     for (let ln = 0; ln < frameNum; ln++) {
         //ln:list number
         x = ln % xnum;
@@ -72,20 +73,18 @@ function posSet(num, mode) {
             zeroNum += 1; //空き枠のカウントを増やす
         }
     } //println(zeroNum,listNum);
-    let randNum = floor(random(zeroNum)); //即席ナンバリングからランダムな番号を選択
-    console.log("randNum=", randNum); //即席ナンバリングでrandNum番 に該当する住所を取り出す
+    let randNum = zeroNum > 0 ? floor(random(zeroNum)) : 0; //空き枠が0のときも安全に0番を参照するため
+    //即席ナンバリングでrandNum番 に該当する住所を取り出す
     x = zeroList[randNum][0];
     y = zeroList[randNum][1]; //決定した住所をeyePosに登録
     eyePos[num][2] = x;
     eyePos[num][3] = y; //該当住所と周囲8枠の住所を登録
-    console.log(num, frameStatus[x][y]);
     for (let dy = -1; dy <= 1; dy++) {
         if (y + dy >= 0 && y + dy <= ynum - 1) {
             for (let dx = -1; dx <= 1; dx++) {
                 //枠が配列の範囲内なら+1
                 if (x + dx >= 0 && x + dx <= xnum - 1) {
                     frameStatus[x + dx][y + dy] += 1;
-                    console.log("set", "[", x + dx, ",", y + dy, "]");
                 }
             }
         }
@@ -94,7 +93,17 @@ function posSet(num, mode) {
         (x + 1) * fsx + random(fsx * 2 - esx) - (fsx * 2 - esx) / 2; //[(x+1) * fsx] + [random(fsx*2-esx) - (fsx*2-esx)/2] = [中央に揃える] + [ランダムなズレ]
     eyePos[num][1] =
         (y + 1) * fsy + random(fsy * 2 - esy) - (fsy * 2 - esy) / 2;
-} //目を描く関数
+}
+// Processingのarc()はパラメトリック角度で描く一方、p5.jsのarc()は幾何学的角度として
+// 楕円の縦横比で補正するため、横長楕円では弧が短くなる。逆変換してPDEと同じ弧にする。
+function toP5ArcAngle(angle, w, h) {
+    let a = atan2(h * sin(angle), w * cos(angle));
+    if (a < 0) {
+        a += TWO_PI;
+    }
+    return a;
+}
+//目を描く関数
 function drawEye(num) {
     //母情報の取得
     let lkt = lookingTime[num];
@@ -212,73 +221,62 @@ function drawEye(num) {
         eyeY + frontY + 0.5 * eyeScale,
         3 * eyeScale,
         3 * eyeScale
-    ); //瞼
+    );
+    //瞼
+    let eyelidW = 15 * eyeScale;
+    let eyelidH = (ely * eyeScale) / 20;
     //上瞼
     noFill();
     strokeWeight(3.25 * eyeScale);
     arc(
         frontX,
         frontY + 0.5 * eyeScale,
-        15 * eyeScale,
-        (ely * eyeScale) / 20,
-        radians(230),
-        radians(310)
+        eyelidW,
+        eyelidH,
+        toP5ArcAngle(radians(230), eyelidW, eyelidH),
+        toP5ArcAngle(radians(310), eyelidW, eyelidH)
     ); //下瞼
     strokeWeight(2.5 * eyeScale);
     arc(
         frontX,
         frontY - 0.5 * eyeScale,
-        15 * eyeScale,
-        (ely * eyeScale) / 20,
-        radians(50),
-        radians(130)
+        eyelidW,
+        eyelidH,
+        toP5ArcAngle(radians(50), eyelidW, eyelidH),
+        toP5ArcAngle(radians(130), eyelidW, eyelidH)
     );
 }
-function setup() {
-    createCanvas(2000, 1200);
+// キャンバスサイズに応じて枠組みと目の配列を初期化する関数
+function initEyes() {
     frameSet();
     eyeNum = floor((frameNum / 4) * eyeNumRate); //目の数を枠の数のeyeNumRate割にする
     //長さがeyeNumの配列を初期化
-    isReseted = new Array(eyeNum);
-    lookingTime = new Array(eyeNum);
-    closingTime = new Array(eyeNum);
-    openLate = new Array(eyeNum);
-    eyePos = Array.from(new Array(eyeNum), () => new Array(4));
-    eyelidY = new Array(eyeNum); //lookingTimeを初期化
+    // Javaと異なりJSのnew Array()はundefinedになるため、初期値で明示的に埋める
+    isReseted = new Array(eyeNum).fill(false);
+    lookingTime = new Array(eyeNum).fill(0);
+    closingTime = new Array(eyeNum).fill(0);
+    openLate = new Array(eyeNum).fill(0);
+    eyePos = Array.from(new Array(eyeNum), () => new Array(4).fill(0));
+    eyelidY = new Array(eyeNum).fill(0); //lookingTimeを初期化
     for (let num = 0; num < eyeNum; num++) {
         lookingTime[num] = floor(random(30, 150));
         posSet(num, 0);
     }
 }
+function setup() {
+    createCanvas(windowWidth, windowHeight);
+    // 高DPI環境で内部解像度が過剰に膨らみ描画が重くなるのを防ぐため1に固定する
+    pixelDensity(1);
+    initEyes();
+}
+// ウィンドウリサイズ時にキャンバスと目の配置を再構成する
+function windowResized() {
+    resizeCanvas(windowWidth, windowHeight);
+    initEyes();
+}
 function draw() {
-    //キーが押されたら枠と数字を可視化
-    textSize(fsx / 2);
-    strokeWeight(2);
-    for (let dy = 0; dy < ynum; dy++) {
-        for (let dx = 0; dx < xnum; dx++) {
-            if (frameStatus[dx][dy] == 0) {
-                fill(255);
-            } else if (frameStatus[dx][dy] == 1) {
-                fill(180);
-            } else if (frameStatus[dx][dy] == 2) {
-                fill(140);
-            } else {
-                fill(100);
-            }
-            rect(fsx * dx, fsy * dy, fsx, fsy);
-            fill(20);
-            text(
-                floor(frameStatus[dx][dy]),
-                fsx * dx + fsx / 5,
-                fsy * dy + fsy * 0.8
-            ); //println(frameStatus[dx][dy]);
-        }
-    }
-    if (keyPressed && key == "1") {
-    } else {
-        background(0);
-    }
+    background(0);
     for (let i = 0; i < eyeNum; i++) {
         drawEye(i);
-    } //println(mouseX,",",mouseY);
+    }
 }
