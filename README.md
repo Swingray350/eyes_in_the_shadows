@@ -10,7 +10,7 @@
   ※ MP4動画を貼りたい場合は、GitHubのブラウザ編集画面からREADME内に直接ドラッグ＆ドロップすると埋め込めます。
 -->
 
-[![デモプレビュー](./preview.gif)](https://<ユーザー名>.github.io/<リポジトリ名>/)
+[![デモプレビュー](./preview.gif)](https://Swingray350.github.io/eyes_in_the_shadows/)
 
 > 上の画像をクリックするとブラウザ上で実際に動かせます（URLは GitHub Pages 公開後に差し替えてください）。
 
